@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seismic Event Classifier</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #16202c; --muted: #5d6b7a; --line: #dfe4ea;
+    --accent: #1f5f8b; --accent-soft: #e4eff7; --warn-bg: #fff6e0; --warn-line: #e8c15c;
+    --VT: #c2452d; --LP: #2b6cb0; --TR: #2f9e6b; --TC: #7a828c;
+    --wave: #1f5f8b; --raw: #9aa5b1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11161c; --card: #1a2129; --text: #e6ebf0; --muted: #9aa7b4; --line: #2b3541;
+      --accent: #6bb0e0; --accent-soft: #1f3445; --warn-bg: #2d2711; --warn-line: #8a6d1d;
+      --VT: #e5755d; --LP: #6aa5e0; --TR: #52c08d; --TC: #98a0a9;
+      --wave: #6bb0e0; --raw: #5f6b78;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 24px 16px 56px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 14px; }
+  .badge { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--muted); }
+  .badge.rf { color: var(--TR); border-color: var(--TR); }
+  .badge.demo { color: #a67700; border-color: var(--warn-line); background: var(--warn-bg); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+  .drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); cursor: pointer; transition: border-color .15s, background .15s; }
+  .drop.over, .drop:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .drop b { color: var(--text); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  .row label { font-size: 13px; color: var(--muted); }
+  input[type=number] { width: 84px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; }
+  button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .err { color: #b3261e; font-size: 14px; margin-top: 10px; display: none; }
+  .steps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .step { font-size: 12px; padding: 3px 9px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .result-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  .big { font-size: 40px; font-weight: 700; line-height: 1; }
+  .big small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 6px; }
+  .note { flex: 1; min-width: 220px; color: var(--muted); font-size: 14px; }
+  .bar { display: grid; grid-template-columns: 34px 1fr 56px; gap: 10px; align-items: center; margin: 8px 0; font-size: 14px; }
+  .track { height: 12px; background: var(--bg); border-radius: 6px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 6px; }
+  .bar span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  canvas { width: 100%; display: block; }
+  .feat { display: grid; grid-template-columns: 120px 1fr 74px; gap: 10px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .feat code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .ftrack { position: relative; height: 10px; background: var(--bg); border-radius: 5px; }
+  .ffill { position: absolute; top: 0; height: 100%; border-radius: 5px; }
+  .feat span:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .cap { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .disc { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 12px; padding: 12px 16px; font-size: 13px; }
+  .disc ul { margin: 6px 0 0 18px; padding: 0; }
+  #results { display: none; }
+  details { font-size: 13px; color: var(--muted); }
+  summary { cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; margin-top: 8px; }
+  td, th { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Klasifikasi event seismik gunung api</h1>
+      <div class="sub">Unggah sinyal → waveform + spektrogram → probabilitas kelas → fitur berpengaruh</div>
+    </div>
+    <span id="modeBadge" class="badge">memuat model...</span>
+  </header>
+
+  <section class="card">
+    <h2>1. Unggah sinyal</h2>
+    <div id="drop" class="drop">
+      <b>Seret file ke sini</b> atau klik untuk memilih<br>
+      <span style="font-size:13px">CSV/TXT satu kolom amplitudo (komponen Z), idealnya 6.000 sampel = 60 s pada 100 Hz</span>
+      <input id="file" type="file" accept=".csv,.txt,.dat" hidden>
+    </div>
+    <div class="row">
+      <label>Sampling rate (Hz)</label>
+      <input id="fs" type="number" value="100" min="10" max="500">
+      <span style="color:var(--muted);font-size:13px">Contoh sinyal sintetis:</span>
+      <button data-sample="VT">VT</button>
+      <button data-sample="LP">LP</button>
+      <button data-sample="TR">TR</button>
+      <button data-sample="TC">TC</button>
+    </div>
+    <div id="err" class="err"></div>
+  </section>
+
+  <div id="results">
+    <section class="card">
+      <h2>2. Hasil klasifikasi</h2>
+      <div class="result-head">
+        <div class="big" id="bigClass">–<small id="bigConf"></small></div>
+        <div class="note" id="classNote"></div>
+      </div>
+      <div id="bars" style="margin-top:12px"></div>
+      <div class="steps" id="steps"></div>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Waveform mentah</h2>
+        <canvas id="cRaw" height="170"></canvas>
+        <div class="cap" id="rawCap"></div>
+      </section>
+      <section class="card">
+        <h2>Waveform setelah preprocessing (1–10 Hz, normalisasi)</h2>
+        <canvas id="cFilt" height="170"></canvas>
+        <div class="cap">Detrend → band-pass Butterworth zero-phase → normalisasi maks + taper.</div>
+      </section>
+      <section class="card">
+        <h2>Spektrogram (STFT)</h2>
+        <canvas id="cSpec" height="220"></canvas>
+        <div class="cap">Jendela 1,28 s (128 sampel), hop 0,16 s. Warna = daya relatif (dB).</div>
+      </section>
+      <section class="card">
+        <h2>Spektrum daya (Welch PSD)</h2>
+        <canvas id="cPsd" height="220"></canvas>
+        <div class="cap" id="psdCap"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>3. Fitur yang paling berpengaruh</h2>
+      <div id="feats"></div>
+      <div class="cap" id="featCap"></div>
+      <details style="margin-top:10px"><summary>Semua nilai fitur (15)</summary><table id="allFeat"></table></details>
+    </section>
+  </div>
+
+  <div class="disc">
+    <b>Batasan.</b>
+    <ul>
+      <li>Data pelatihan (jika dipakai) berasal dari satu gunung dan satu stasiun di Chile, bukan Indonesia. Hasil tidak boleh dipakai untuk keputusan mitigasi nyata.</li>
+      <li>Label analis bersifat subjektif, dan pasangan LP–VT serta TC–LP paling mudah tertukar.</li>
+      <li>Contoh sinyal di atas adalah simulasi sintetis untuk demo antarmuka, bukan rekaman nyata.</li>
+    </ul>
+  </div>
+</div>
+
+<script src="js/dsp.js"></script>
+<script src="js/model.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
